@@ -218,6 +218,53 @@ filters:
     - graphic design
     - thiết kế đồ họa
 
+  # Loại job NHIỄU: tiêu đề chứa noise_keywords mà không chứa core_keywords
+  # (vd "Tư vấn thẻ tín dụng (Data có sẵn)", "Kinh doanh phần mềm")
+  noise_keywords:
+    - sales
+    - telesales
+    - sales_marketing
+    - kinh doanh
+    - tư vấn
+    - bất động sản
+    - bảo hiểm
+    - cskh
+    - chăm sóc khách hàng
+    - customer support
+    - customer service
+    - business development
+    - partnership
+    - marketing
+    - mkt
+    - content
+    - creative
+    - artist
+    - sáng tạo nội dung
+    - finance
+    - internal control
+    - data protection
+    - hse
+    - curriculum
+  # Có một trong các cụm này thì giữ lại dù dính noise (vd "Data Analyst - Marketing")
+  core_keywords:
+    - software engineer
+    - software developer
+    - web developer
+    - data analyst
+    - data analytics
+    - data engineer
+    - data scientist
+    - ai engineer
+    - machine learning
+    - backend
+    - frontend
+    - fullstack
+    - lập trình
+    - tester
+    - business analyst
+    - phân tích dữ liệu
+    - phân tích kinh doanh
+
   # Lọc theo địa điểm. Để trống [] = nhận mọi nơi.
   # Ví dụ: ["Hồ Chí Minh", "Hà Nội", "Remote"]
   # (job ghi nhiều địa điểm vẫn được nhận nếu có 1 nơi khớp)
@@ -233,8 +280,14 @@ freshness:
 
 # Chế độ báo cáo:
 #   all = mỗi lần quét gửi TOÀN BỘ job đang tuyển khớp bộ lọc
-#   new = chỉ gửi job MỚI chưa từng báo (đỡ spam hơn)
-report_mode: all
+#   new = chỉ gửi job MỚI chưa từng báo + nhắc job sắp hết hạn
+report_mode: new
+
+# Lần quét đầu tiên mỗi tuần (sáng thứ Hai) gửi lại toàn bộ job đang tuyển
+weekly_full_report: true
+
+# Nhắc job đã báo khi còn ≤ N ngày là hết hạn nộp (mỗi job nhắc 1 lần)
+remind_before_days: 3
 
 # Số job tối đa gửi mỗi lần chạy
 max_new_per_run: 400

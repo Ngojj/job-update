@@ -11,13 +11,15 @@ import sys
 
 import yaml
 
+from digest import days_left, group_by_category, is_seen, merge_duplicates, seen_keys
 from filters import JobFilter
-from freshness import keep_open
-from notifier import send_jobs
+from freshness import keep_open, parse_date, today_vn
+from notifier import send_report
 from scrapers import SCRAPERS
 from storage import load_seen, mark_seen, save_seen
 
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.yaml")
+LAST_FULL = "meta:last_full_report"  # ngày gửi danh sách đầy đủ gần nhất
 
 
 def expand_queries(source_cfg: dict, search_cfg: dict) -> dict:
@@ -63,44 +65,80 @@ def main() -> int:
     matched = [j for j in unique.values() if job_filter.matches(j)]
     print(f"Khớp bộ lọc Intern/Fresher: {len(matched)} job")
 
+    # 3a. Bỏ job sales/tư vấn/marketing... lọt qua vì tiêu đề có chữ "data", "phần mềm"
+    for j in matched:
+        if job_filter.is_noise(j):
+            print(f"  [loại: nhiễu] {j['source']} — {j['title']}")
+    matched = [j for j in matched if not job_filter.is_noise(j)]
+    print(f"Sau khi lọc nhiễu: {len(matched)} job")
+
     # 3b. Bỏ job hết hạn / đã đóng / tin quá cũ
     matched = keep_open(matched, cfg.get("freshness", {}))
     print(f"Còn tuyển: {len(matched)} job")
 
-    # 4. Chọn job cần báo theo chế độ:
-    #    all = toàn bộ job đang tuyển | new = chỉ job chưa từng báo
-    mode = cfg.get("report_mode", "new")
+    # 3c. Gộp job đăng ở nhiều nguồn
+    matched = merge_duplicates(matched)
+    print(f"Sau khi gộp trùng: {len(matched)} job")
+
+    # 4. Chọn nội dung báo:
+    #    - thường ngày: job mới + job đã báo nhưng sắp hết hạn (mỗi job nhắc 1 lần)
+    #    - lần quét đầu mỗi tuần (hoặc report_mode: all): toàn bộ job đang tuyển
     seen = load_seen()
-    if mode == "all":
-        new_jobs = matched
-        print(f"Chế độ 'all': báo toàn bộ {len(new_jobs)} job đang tuyển")
-    else:
-        new_jobs = [j for j in matched if j["id"] not in seen]
-        print(f"Job mới chưa từng báo: {len(new_jobs)}")
+    today = today_vn()
+    last_full = parse_date(seen.get(LAST_FULL), today)
+    weekly = cfg.get("weekly_full_report", True) and (
+        last_full is None or last_full.isocalendar()[:2] != today.isocalendar()[:2])
+    full = weekly or cfg.get("report_mode", "new") == "all"
+
+    def closing_soon(j):
+        left = days_left(j, today)
+        return left is not None and left <= cfg.get("remind_before_days", 3)
+
+    def reminded(j):
+        return any(f"remind:{k}" in seen for k in seen_keys(j))
+
+    to_send = matched if full else [j for j in matched if not is_seen(j, seen)]
+    cap = cfg.get("max_new_per_run", 20)
+    if len(to_send) > cap:
+        print(f"Chỉ gửi {cap}/{len(to_send)} job (giới hạn max_new_per_run)")
+        to_send = to_send[:cap]  # phần còn lại chưa ghi nhớ → báo ở lần sau
+    sent_ids = {j["id"] for j in to_send}
+    closing = [] if full else sorted(
+        (j for j in matched if j["id"] not in sent_ids and is_seen(j, seen)
+         and closing_soon(j) and not reminded(j)),
+        key=lambda j: days_left(j, today))
+    print(f"Chế độ {'toàn bộ' if full else 'job mới'}: {len(to_send)} job, "
+          f"nhắc sắp hết hạn: {len(closing)}")
+
+    sections = group_by_category(to_send)
+    if closing:
+        sections.append(("⏰ Sắp hết hạn nộp", closing))
 
     if args.dry_run:
-        for j in new_jobs:
-            print(f"  [{j['source']}] {j['title']} — {j['company']}"
-                  f" | {j['location']} | {j['salary']}"
-                  f" | hạn: {j.get('deadline') or 'không ghi'} | {j['url']}")
+        for heading, jobs in sections:
+            print(f"\n{heading} ({len(jobs)})")
+            for j in jobs:
+                also = f" | trùng: {', '.join(d['source'] for d in j['also'])}" if j["also"] else ""
+                print(f"  [{j['source']}] {j['title']} — {j['company']}"
+                      f" | {j['location']} | {j['salary']}"
+                      f" | hạn: {j.get('deadline') or 'không ghi'}{also} | {j['url']}")
         return 0
 
-    # 5. Gửi Telegram (giới hạn số job mỗi lần để tránh spam)
-    cap = cfg.get("max_new_per_run", 20)
-    to_send = new_jobs[:cap]
-    if len(new_jobs) > cap:
-        print(f"Chỉ gửi {cap}/{len(new_jobs)} job (giới hạn max_new_per_run)")
-    if to_send:
-        send_jobs(to_send, mode=mode, warnings=errors)
-        print(f"Đã gửi {len(to_send)} job về Telegram")
-    else:
-        print("Không có job mới — không gửi gì")
+    # 5. Gửi Telegram
+    send_report(sections, count=len(to_send), full=full, warnings=errors)
+    print(f"Đã gửi {len(to_send)} job mới/đang tuyển, {len(closing)} job nhắc hạn")
 
-    # 6. Ghi nhớ TẤT CẢ job khớp bộ lọc (kể cả phần bị cắt bởi cap,
-    #    để lần đầu chạy không dồn backlog sang các lần sau)
+    # 6. Ghi nhớ job đã báo. Job vẫn còn đăng thì làm mới ngày, để không bị quên
+    #    sau seen_retention_days rồi báo lại như job mới.
     for j in matched:
-        if j["id"] not in seen:
-            mark_seen(seen, j["id"])
+        if j["id"] in sent_ids or is_seen(j, seen):
+            for k in seen_keys(j):
+                mark_seen(seen, k)
+    for j in to_send + closing:
+        if closing_soon(j):
+            mark_seen(seen, f"remind:{j['id']}")
+    if full and all_jobs:
+        seen[LAST_FULL] = today.isoformat()  # giờ VN, không dùng giờ UTC của máy chạy
     save_seen(seen, cfg.get("seen_retention_days", 60))
 
     if errors:

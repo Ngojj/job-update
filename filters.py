@@ -24,10 +24,19 @@ class JobFilter:
         self.field += [_pattern(_strip_accents(k)) for k in f.get("field_keywords", [])
                        if _strip_accents(k) != k.lower()]
         self.exclude = [_pattern(k) for k in f.get("exclude_keywords", [])]
+        self.noise = [_pattern(k) for k in f.get("noise_keywords", [])]
+        self.core = [_pattern(k) for k in f.get("core_keywords", [])]
         self.locations = [l.lower() for l in f.get("locations", [])]
 
+    def is_noise(self, job: dict) -> bool:
+        """Job sales/tư vấn/marketing... chỉ nhắc tới "data", "phần mềm" trong tiêu đề."""
+        title = unicodedata.normalize("NFC", job.get("title", "")).lower()
+        return (any(p.search(title) for p in self.noise)
+                and not any(p.search(title) for p in self.core))
+
     def matches(self, job: dict) -> bool:
-        title = job.get("title", "").lower()
+        # NFC: có nguồn gửi dấu tiếng Việt dạng tách rời, không khớp được keyword
+        title = unicodedata.normalize("NFC", job.get("title", "")).lower()
         haystack = (title + " " + job.get("extra", "")).lower()
 
         if any(p.search(title) for p in self.exclude):
