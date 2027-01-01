@@ -11,6 +11,8 @@ import sys
 
 import yaml
 
+from buttons import (APPLIED, SAVED, SKIPPED, job_hash, load_status, process_presses,
+                     save_status, sync_status)
 from digest import days_left, group_by_category, is_seen, merge_duplicates, seen_keys
 from filters import JobFilter
 from freshness import keep_open, parse_date, today_vn
@@ -39,6 +41,13 @@ def main() -> int:
 
     with open(CONFIG_FILE, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+
+    # 0. Nhận lượt bấm nút đang chờ, để job vừa "Bỏ qua" không hiện lại
+    if not args.dry_run:
+        try:
+            print(f"Đã xử lý {process_presses()} lượt bấm nút")
+        except (RuntimeError, KeyError) as e:
+            print(f"Không nhận được lượt bấm nút: {e}", file=sys.stderr)
 
     # 1. Quét từng nguồn (nguồn nào lỗi thì bỏ qua, không làm sập cả job)
     all_jobs, errors = [], []
@@ -80,8 +89,17 @@ def main() -> int:
     matched = merge_duplicates(matched)
     print(f"Sau khi gộp trùng: {len(matched)} job")
 
+    # 3d. Áp dụng nút đã bấm: bỏ job "Đã nộp" / "Bỏ qua"
+    status = load_status()
+    for j in matched:
+        j["status"] = sync_status(seen_keys(j), status)
+        j["hash"] = job_hash(j["id"])
+    still_listed = matched
+    matched = [j for j in matched if j["status"] not in (APPLIED, SKIPPED)]
+
     # 4. Chọn nội dung báo:
-    #    - thường ngày: job mới + job đã báo nhưng sắp hết hạn (mỗi job nhắc 1 lần)
+    #    - thường ngày: job mới + job đã báo nhưng sắp hết hạn (mỗi job nhắc 1 lần,
+    #      job đã ⭐ Lưu được nhắc thêm lần nữa khi còn ≤ 1 ngày)
     #    - lần quét đầu mỗi tuần (hoặc report_mode: all): toàn bộ job đang tuyển
     seen = load_seen()
     today = today_vn()
@@ -94,8 +112,13 @@ def main() -> int:
         left = days_left(j, today)
         return left is not None and left <= cfg.get("remind_before_days", 3)
 
+    def remind_key(j, key):
+        # Nhắc lần 2 chỉ có ở job đã Lưu → băm id, vì seen_jobs.json có thể public
+        second = j["status"] == SAVED and days_left(j, today) <= 1
+        return f"remind1:{job_hash(key)}" if second else f"remind:{key}"
+
     def reminded(j):
-        return any(f"remind:{k}" in seen for k in seen_keys(j))
+        return any(remind_key(j, k) in seen for k in seen_keys(j))
 
     to_send = matched if full else [j for j in matched if not is_seen(j, seen)]
     cap = cfg.get("max_new_per_run", 20)
@@ -110,7 +133,9 @@ def main() -> int:
     print(f"Chế độ {'toàn bộ' if full else 'job mới'}: {len(to_send)} job, "
           f"nhắc sắp hết hạn: {len(closing)}")
 
-    sections = group_by_category(to_send)
+    saved = [j for j in to_send if j["status"] == SAVED]
+    sections = [("⭐ Đã lưu", saved)] if saved else []
+    sections += group_by_category([j for j in to_send if j["status"] != SAVED])
     if closing:
         sections.append(("⏰ Sắp hết hạn nộp", closing))
 
@@ -130,16 +155,18 @@ def main() -> int:
 
     # 6. Ghi nhớ job đã báo. Job vẫn còn đăng thì làm mới ngày, để không bị quên
     #    sau seen_retention_days rồi báo lại như job mới.
-    for j in matched:
+    #    (still_listed gồm cả job Đã nộp/Bỏ qua: bỏ riêng chúng ra là lộ trạng thái)
+    for j in still_listed:
         if j["id"] in sent_ids or is_seen(j, seen):
             for k in seen_keys(j):
                 mark_seen(seen, k)
     for j in to_send + closing:
         if closing_soon(j):
-            mark_seen(seen, f"remind:{j['id']}")
+            mark_seen(seen, remind_key(j, j["id"]))
     if full and all_jobs:
         seen[LAST_FULL] = today.isoformat()  # giờ VN, không dùng giờ UTC của máy chạy
     save_seen(seen, cfg.get("seen_retention_days", 60))
+    save_status(status)
 
     if errors:
         print(f"Nguồn lỗi/rỗng lần này: {', '.join(errors)}")

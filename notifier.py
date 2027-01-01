@@ -4,11 +4,11 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
-import requests
-
+from buttons import SAVED, button_row, call
 from freshness import parse_date, today_vn
 
 MAX_LEN = 3800  # dưới giới hạn 4096 ký tự/tin nhắn của Telegram
+MAX_JOBS = 8  # mỗi job 1 hàng nút; nhiều hơn thì nút nằm quá xa job
 VN_TZ = timezone(timedelta(hours=7))  # giờ Việt Nam (GitHub Actions chạy giờ UTC)
 
 
@@ -65,36 +65,37 @@ def send_report(sections: list[tuple[str, list[dict]]], count: int, full: bool =
         # Báo rõ nguồn nào không quét được để biết danh sách có thể chưa đầy đủ
         header += f"\n⚠️ Không quét được: {html.escape(', '.join(warnings))}"
     icon = "▪️" if full else "🆕"
-    blocks = []
+    blocks = []  # (nội dung, hàng nút)
     for heading, jobs in sections:
         for i, j in enumerate(jobs):
-            block = _format_job(j, "▪️" if heading.startswith("⏰") else icon)
+            mark = "⭐" if j.get("status") == SAVED else "▪️" if heading.startswith("⏰") else icon
+            number = len(blocks) + 1  # số này cũng in trên nút, để biết nút nào của job nào
+            block = f"<b>{number}.</b> " + _format_job(j, mark)
             # Dính tiêu đề nhóm vào job đầu để không bị tách sang tin khác
-            blocks.append(f"<b>━━ {heading} ({len(jobs)}) ━━</b>\n{block}" if i == 0 else block)
+            if i == 0:
+                block = f"<b>━━ {heading} ({len(jobs)}) ━━</b>\n{block}"
+            blocks.append((block, button_row(j["hash"], str(number), j.get("status"))))
 
     # Gom nhiều job vào ít tin nhắn nhất có thể (mỗi tin < 4096 ký tự)
-    messages, current = [], header
-    for block in blocks:
-        if len(current) + len(block) + 2 > MAX_LEN:
-            messages.append(current)
-            current = block
+    messages, current, rows = [], header, []
+    for block, row in blocks:
+        if len(current) + len(block) + 2 > MAX_LEN or len(rows) == MAX_JOBS:
+            messages.append((current, rows))
+            current, rows = block, [row]
         else:
             current += "\n\n" + block
-    messages.append(current)
+            rows.append(row)
+    messages.append((current, rows))
 
-    for i, text in enumerate(messages):
+    for i, (text, rows) in enumerate(messages):
         if i:
             time.sleep(1.1)  # Telegram giới hạn ~1 tin/giây mỗi chat
-        r = requests.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-                "disable_notification": not blocks,  # không có gì mới thì không rung máy
-            },
-            timeout=25,
+        call(
+            "sendMessage",
+            chat_id=chat_id,
+            text=text,
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+            disable_notification=not blocks,  # không có gì mới thì không rung máy
+            reply_markup={"inline_keyboard": rows},
         )
-        if not r.ok:
-            raise RuntimeError(f"Telegram API lỗi {r.status_code}: {r.text[:300]}")

@@ -15,6 +15,7 @@ GitHub Actions (cron 2h/lần)
       ├─ filters.py  → lọc level (intern/fresher) + ngành (software/data/AI) + địa điểm
       ├─ freshness.py → bỏ job hết hạn nộp / đã đóng / tin quá cũ
       ├─ digest.py   → gộp job trùng giữa các nguồn, chia nhóm Data/AI, Software, QA
+      ├─ buttons.py  → nút ⭐ Lưu / ✅ Đã nộp / 🚫 Bỏ qua (buttons.yml chạy định kỳ)
       ├─ storage.py  → data/seen_jobs.json: nhớ job đã gửi, không báo trùng
       └─ notifier.py → gửi tin nhắn Telegram (gom nhiều job / 1 tin)
 ```
@@ -77,6 +78,18 @@ Mọi thứ nằm trong [config.yaml](config.yaml):
 - `report_mode`, `weekly_full_report`, `remind_before_days` — chỉ báo job mới, danh sách đầy đủ hằng tuần, nhắc hạn nộp
 - `max_new_per_run` — số job tối đa mỗi lần gửi
 - Đổi tần suất quét: sửa `cron` trong [.github/workflows/job-alert.yml](.github/workflows/job-alert.yml)
+
+## Nút bấm trong Telegram
+
+| Nút | Tác dụng |
+|---|---|
+| ⭐ Lưu | Lên đầu danh sách đầy đủ hằng tuần; nhắc hạn nộp 2 lần (còn ≤ 3 ngày và ≤ 1 ngày) |
+| ✅ Đã nộp | Không hiện lại, không nhắc hạn |
+| 🚫 Bỏ qua | Không hiện lại |
+
+Bấm nhầm thì bấm nút khác, lần bấm cuối được tính. Nút đổi chữ thành "✔️ ..." khi bot đã ghi nhận.
+GitHub chỉ kiểm tra theo lịch (`.github/workflows/buttons.yml`) nên phản hồi không tức thì.
+Trạng thái nằm ở `data/job_status.json` dưới dạng mã băm, người ngoài không đọc được.
 
 ## Nguồn dữ liệu
 
