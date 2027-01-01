@@ -223,6 +223,14 @@ filters:
   # (job ghi nhiều địa điểm vẫn được nhận nếu có 1 nơi khớp)
   locations: ["Hồ Chí Minh", "HCM"]
 
+# Chỉ báo job CÒN TUYỂN (job quá hạn nộp hoặc đã đóng luôn bị loại)
+freshness:
+  # Bỏ tin đăng quá N ngày, kể cả khi còn ghi hạn nộp
+  # (Glints tự gia hạn: tin đăng từ 2024 vẫn ghi hạn nộp tuần sau)
+  max_age_days: 60
+  # Job board không ghi / không đọc được hạn nộp: chỉ giữ tin đăng trong N ngày
+  max_age_days_no_deadline: 30
+
 # Chế độ báo cáo:
 #   all = mỗi lần quét gửi TOÀN BỘ job đang tuyển khớp bộ lọc
 #   new = chỉ gửi job MỚI chưa từng báo (đỡ spam hơn)

@@ -12,6 +12,7 @@ import sys
 import yaml
 
 from filters import JobFilter
+from freshness import keep_open
 from notifier import send_jobs
 from scrapers import SCRAPERS
 from storage import load_seen, mark_seen, save_seen
@@ -62,6 +63,10 @@ def main() -> int:
     matched = [j for j in unique.values() if job_filter.matches(j)]
     print(f"Khớp bộ lọc Intern/Fresher: {len(matched)} job")
 
+    # 3b. Bỏ job hết hạn / đã đóng / tin quá cũ
+    matched = keep_open(matched, cfg.get("freshness", {}))
+    print(f"Còn tuyển: {len(matched)} job")
+
     # 4. Chọn job cần báo theo chế độ:
     #    all = toàn bộ job đang tuyển | new = chỉ job chưa từng báo
     mode = cfg.get("report_mode", "new")
@@ -76,7 +81,8 @@ def main() -> int:
     if args.dry_run:
         for j in new_jobs:
             print(f"  [{j['source']}] {j['title']} — {j['company']}"
-                  f" | {j['location']} | {j['salary']} | {j['url']}")
+                  f" | {j['location']} | {j['salary']}"
+                  f" | hạn: {j.get('deadline') or 'không ghi'} | {j['url']}")
         return 0
 
     # 5. Gửi Telegram (giới hạn số job mỗi lần để tránh spam)

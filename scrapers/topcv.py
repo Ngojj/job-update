@@ -11,8 +11,8 @@ import time
 
 from .common import get, slugify
 
-# l2 = Hồ Chí Minh
-URL = "https://www.topcv.vn/tim-viec-lam-{slug}-tai-ho-chi-minh-l2"
+# kl2 = từ khoá + Hồ Chí Minh ("-l2" thì TopCV bỏ qua từ khoá, trả về job bất kỳ)
+URL = "https://www.topcv.vn/tim-viec-lam-{slug}-tai-ho-chi-minh-kl2"
 JOB_ID_RE = re.compile(r"/(\d+)\.html")
 
 

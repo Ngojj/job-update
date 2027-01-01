@@ -11,7 +11,7 @@ from .common import post
 API = "https://ms.vietnamworks.com/job-search/v1.0/search"
 FIELDS = [
     "jobTitle", "alias", "jobId", "companyName", "prettySalary",
-    "workingLocations", "approvedOn", "jobFunctionsV3", "jobLevelVI", "jobLevel",
+    "workingLocations", "approvedOn", "expiredOn", "jobFunctionsV3", "jobLevelVI", "jobLevel",
 ]
 PER_PAGE = 50
 
@@ -53,6 +53,7 @@ def _to_job(item: dict, level_verified: bool) -> dict | None:
         "location": locations,
         "salary": item.get("prettySalary", ""),
         "posted": (item.get("approvedOn") or "")[:10],
+        "deadline": (item.get("expiredOn") or "")[:10],
         "extra": " ".join(filter(None, [
             func.get("jobFunctionV3Name", ""),
             func.get("jobFunctionV3NameVI", ""),

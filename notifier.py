@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from freshness import parse_date, today_vn
+
 MAX_LEN = 3800  # dưới giới hạn 4096 ký tự/tin nhắn của Telegram
 VN_TZ = timezone(timedelta(hours=7))  # giờ Việt Nam (GitHub Actions chạy giờ UTC)
 
@@ -26,6 +28,12 @@ def _format_job(job: dict) -> str:
         detail.append(f"💰 {html.escape(job['salary'])}")
     if job.get("posted"):
         detail.append(f"🗓 Đăng: {html.escape(job['posted'])}")
+    today = today_vn()
+    if deadline := parse_date(job.get("deadline"), today):
+        left = (deadline - today).days
+        detail.append(f"⏳ Hạn nộp: {deadline:%d/%m/%Y} ({f'còn {left} ngày' if left else 'hôm nay'})")
+    else:
+        detail.append("⏳ Hạn nộp: không ghi")
     if detail:
         lines.append(" | ".join(detail))
     return "\n".join(lines)

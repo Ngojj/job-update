@@ -13,6 +13,7 @@ GitHub Actions (cron 2h/lần)
   └─ main.py
       ├─ scrapers/   → job board (API/HTML) + trang tuyển dụng công ty (ATS công khai)
       ├─ filters.py  → lọc level (intern/fresher) + ngành (software/data/AI) + địa điểm
+      ├─ freshness.py → bỏ job hết hạn nộp / đã đóng / tin quá cũ
       ├─ storage.py  → data/seen_jobs.json: nhớ job đã gửi, không báo trùng
       └─ notifier.py → gửi tin nhắn Telegram (gom nhiều job / 1 tin)
 ```
@@ -70,6 +71,7 @@ Mọi thứ nằm trong [config.yaml](config.yaml):
 - `level_keywords` / `field_keywords` / `exclude_keywords` — thêm bớt từ khoá lọc
 - `locations: ["Hồ Chí Minh", "Remote"]` — chỉ nhận job ở nơi bạn muốn (để `[]` = mọi nơi)
 - `sources.<tên>.enabled: false` — tắt một nguồn
+- `freshness` — số ngày tối đa kể từ khi đăng (job quá hạn nộp luôn bị loại)
 - `max_new_per_run` — số job tối đa mỗi lần gửi
 - Đổi tần suất quét: sửa `cron` trong [.github/workflows/job-alert.yml](.github/workflows/job-alert.yml)
 

@@ -10,6 +10,7 @@ BASE = "https://careerviet.vn"
 # → lấy toàn quốc rồi lọc địa điểm ở phía mình. Chỉ dùng từ khoá đơn (cụm từ ra 0 kết quả).
 URL_P1 = BASE + "/viec-lam/{slug}-k-vi.html"
 URL_PN = BASE + "/viec-lam/{slug}-k-trang-{page}-vi.html"
+DEADLINE_RE = re.compile(r"Hạn nộp\s*:\s*([\d-]+)")
 UPDATED_RE = re.compile(r"Cập nhật\s*:\s*([\d-]+)")
 
 
@@ -36,7 +37,9 @@ def fetch(cfg: dict) -> list[dict]:
                 location = card.select_one(".location")
                 salary = card.select_one(".salary")
                 time_txt = card.select_one(".time")
-                m = UPDATED_RE.search(time_txt.get_text(" ", strip=True)) if time_txt else None
+                dates = time_txt.get_text(" ", strip=True) if time_txt else ""
+                m = UPDATED_RE.search(dates)
+                deadline = DEADLINE_RE.search(dates)
                 href = link.get("href", "")
                 jobs.append({
                     "id": f"careerviet:{job_id}",
@@ -50,6 +53,7 @@ def fetch(cfg: dict) -> list[dict]:
                     "salary": (salary.get_text(strip=True).replace("Lương:", "").strip()
                                if salary else ""),
                     "posted": m.group(1) if m else "",
+                    "deadline": deadline.group(1) if deadline else "",
                     "extra": "",
                 })
             if fresh == 0:
